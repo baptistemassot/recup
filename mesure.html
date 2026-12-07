@@ -60,6 +60,7 @@ button:disabled{opacity:.4;cursor:default}
     <p class="sub">Test couché-debout et analyse spectrale, méthode Schmitt (inCORPUS)</p></div></div>
   </header>
 
+  <section class="card" id="expBanner" hidden style="margin-top:0;border-color:#f5b04188"><h2 style="margin:0 0 6px">Sauvegarde du mois</h2><p class="sub" id="expBanTxt" style="margin-bottom:10px"></p><button class="main" id="expBanGo">Enregistrer maintenant</button></section>
   <section class="card" id="wakeBox" hidden style="margin-top:0;border-color:#6ea8ff55"><h2 style="margin:0 0 6px">Bonjour</h2><p class="sub">Garde le bracelet ou la ceinture sur toi, connecte-la, puis lance le test couché-debout. Reste allongé jusqu'à la vibration.</p></section>
   <style>
   .status{display:flex;align-items:center;gap:10px;margin-bottom:14px}
@@ -214,6 +215,15 @@ button:disabled{opacity:.4;cursor:default}
   summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:32px}
   details li{margin:5px 0}details b{color:var(--ink)}
   </style>
+  <section class="card" id="expCard">
+    <h2>Sauvegarde mensuelle</h2>
+    <p class="sub" id="expInfo" style="margin-bottom:10px"></p>
+    <label class="lab" for="expMonth">Mois à enregistrer</label>
+    <select id="expMonth" style="width:100%;min-height:46px;margin:6px 0 12px;border-radius:12px;background:#0f141a;color:var(--ink);border:1px solid var(--line);padding:0 12px;font-size:16px"></select>
+    <button class="main" id="expGo">Enregistrer dans Fichiers</button>
+    <p class="sub" id="expMsg" style="margin-top:10px"></p>
+    <p class="sub" style="margin-top:8px;font-size:13px">Le fichier .zip contient un tableau de synthèse (CSV : date, heure, FC, rMSSD, ln rMSSD, SDNN, pNN50, LF, HF, LF/HF, verdict) et, pour chaque test, les intervalles RR bruts en millisecondes, un par ligne (.txt), lisibles par Kubios, Elite HRV et la plupart des outils HRV.</p>
+  </section>
   <section class="card">
     <h2>Historique</h2>
     <p class="sub" id="refInfo" style="margin-bottom:8px"></p>
@@ -486,7 +496,10 @@ function finish(){clearInterval(tick);running=false;demoPost='su';try{wake?.rele
   if(cfg.mode==='ortho'){e.proto=cfg.proto;full.su=analyse(data.su.raw,data.su.ok,240);full.st=analyse(data.st.raw,data.st.ok,240);e.su=slim(full.su);e.st=slim(full.st)}
   else{e.pos=cfg.pos;e.dur=+cfg.dur;full.r=analyse(data.mes.raw,data.mes.ok,0);e.r=slim(full.r)}
   if(e.su||e.st||e.r){e.verdict=e.mode==='ortho'&&e.su&&e.st?classify(e,reference(e.id)).type:null;
-    const h=store.get('hrv-hist',[]);h.unshift(e);store.set('hrv-hist',h);renderHist()}
+    const h=store.get('hrv-hist',[]);h.unshift(e);store.set('hrv-hist',h);renderHist();
+    if(!e.demo){const rr=store.get('hrv-rr',{}),cut=a=>a&&a.raw?a.raw.map(x=>Math.round(x)):null;
+      rr[e.id]=e.mode==='ortho'?{su:cut(data.su),st:cut(data.st)}:{r:cut(data.mes)};
+      const ks=Object.keys(rr).sort();while(ks.length>400)delete rr[ks.shift()];store.set('hrv-rr',rr)}}
   current=e;lastFull=full;showResult(e,full)}
 $('bBack').onclick=()=>{location.href='./#today'};
 $('bStart').onclick=startRun;$('bStop').onclick=stopRun;
@@ -541,6 +554,47 @@ $('bCsv').onclick=()=>{const h=store.get('hrv-hist',[]);if(!h.length)return;cons
   const val=v=>v==null?'':String(v).replace('.',',');
   const csv=[head.join(';'),...h.map(r=>[r.date,r.heure,r.mode,r.demo,r.ressenti||'',r.verdict||'',...P.map(k=>val(r.su&&r.su[k])),...P.map(k=>val(r.st&&r.st[k])),...P.map(k=>val(r.r&&r.r[k]))].join(';'))].join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download='hrv.csv';a.click()};
+
+// ---------- sauvegarde mensuelle (zip : CSV de synthèse + RR bruts .txt) ----------
+const MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+const ymLabel=ym=>MOIS[+ym.slice(5)-1]+' '+ym.slice(0,4);
+const realTests=()=>store.get('hrv-hist',[]).filter(x=>!x.demo&&x.date);
+const monthsWith=()=>[...new Set(realTests().map(x=>x.date.slice(0,7)))].sort().reverse();
+const pendingMonths=()=>{const cur=isoDay(new Date()).slice(0,7),done=store.get('hrv-exported',[]);return monthsWith().filter(m=>m<cur&&!done.includes(m))};
+const CRC=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return b=>{let c=~0;for(let i=0;i<b.length;i++)c=t[(c^b[i])&255]^(c>>>8);return ~c>>>0}})();
+function makeZip(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+  const u16=n=>[n&255,(n>>8)&255],u32=n=>[n&255,(n>>8)&255,(n>>16)&255,(n>>>24)&255];
+  for(const f of files){const nm=enc.encode(f.name),d=f.data,crc=CRC(d);
+    const loc=new Uint8Array([0x50,0x4b,3,4,20,0,0,8,0,0,0,0,0x21,0,...u32(crc),...u32(d.length),...u32(d.length),...u16(nm.length),0,0]);
+    parts.push(loc,nm,d);
+    cen.push(new Uint8Array([0x50,0x4b,1,2,20,0,20,0,0,8,0,0,0,0,0x21,0,...u32(crc),...u32(d.length),...u32(d.length),...u16(nm.length),0,0,0,0,0,0,0,0,0,0,0,0,...u32(off)]),nm);
+    off+=loc.length+nm.length+d.length}
+  const cs=cen.reduce((a,b)=>a+b.length,0),end=new Uint8Array([0x50,0x4b,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(cs),...u32(off),0,0]);
+  return new Blob([...parts,...cen,end],{type:'application/zip'})}
+function buildMonth(ym){const tests=realTests().filter(x=>x.date.slice(0,7)===ym).sort((a,b)=>a.id-b.id),rr=store.get('hrv-rr',{}),enc=new TextEncoder(),files=[];
+  const P=['hr','rmssd','ln','sdnn','pnn','lf','hf','tp','lfhf','hfnu','fresp','art'],v=x=>x==null?'':String(x).replace('.',',');
+  const head=['date','heure','mode','position','ressenti','verdict','fichier_rr',...P.map(k=>'couche_'+k),...P.map(k=>'debout_'+k),...P.map(k=>'rapide_'+k)];
+  const rows=[head.join(';')],hm=t=>(t.heure||'').replace(':','h');
+  for(const t of tests){const R=rr[t.id]||{},names=[];
+    [['su','couche'],['st','debout'],['r',t.pos?String(t.pos).toLowerCase().replace('é','e'):'mesure']].forEach(([k,lab])=>{const a=R[k];
+      if(a&&a.length){const n='RR_'+t.date+'_'+hm(t)+'_'+lab+'.txt';files.push({name:n,data:enc.encode(a.join('\n')+'\n')});names.push(n)}});
+    rows.push([t.date,t.heure,t.mode,t.pos||'',t.ressenti||'',t.verdict||'',names.join(' + '),...P.map(k=>v(t.su&&t.su[k])),...P.map(k=>v(t.st&&t.st[k])),...P.map(k=>v(t.r&&t.r[k]))].join(';'))}
+  files.unshift({name:'HRV_'+ym+'.csv',data:enc.encode('﻿'+rows.join('\n')+'\n')});
+  return {blob:makeZip(files),n:tests.length,nrr:files.length-1}}
+async function saveMonth(ym){const {blob,n,nrr}=buildMonth(ym),name='HRV_'+ym+'.zip',file=new File([blob],name,{type:'application/zip'});
+  const done=()=>{const d=store.get('hrv-exported',[]);if(!d.includes(ym)){d.push(ym);store.set('hrv-exported',d)}refreshExport();
+    $('expMsg').textContent=ymLabel(ym)+' : '+n+' test'+(n>1?'s':'')+', '+nrr+' fichier'+(nrr>1?'s':'')+' RR. Choisis « Enregistrer dans Fichiers » dans la fenêtre de partage.'};
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});done();return}}catch(e){if(e&&e.name==='AbortError'){$('expMsg').textContent='Enregistrement annulé.';return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();done()}
+function refreshExport(){const ms=monthsWith(),sel=$('expMonth'),done=store.get('hrv-exported',[]),pend=pendingMonths(),keep=sel.value;
+  sel.innerHTML=ms.map(m=>'<option value="'+m+'">'+ymLabel(m)+(done.includes(m)?' (déjà enregistré)':'')+'</option>').join('');
+  if(keep&&ms.includes(keep))sel.value=keep;else if(pend.length)sel.value=pend[0];
+  $('expGo').disabled=!ms.length;
+  $('expInfo').textContent=ms.length?'Un test = un point de ta tendance. Garde une copie de chaque mois dans l’appli Fichiers de ton téléphone : les données de l’appli ne sont que dans ce navigateur.':'Aucun test réel enregistré pour l’instant.';
+  const b=$('expBanner');b.hidden=!pend.length;if(pend.length)$('expBanTxt').textContent=pend.length>1?'Les mois de '+pend.map(ymLabel).join(', ')+' ne sont pas encore enregistrés dans un fichier.':'Les données de '+ymLabel(pend[0])+' ne sont pas encore enregistrées dans un fichier.'}
+$('expGo').onclick=()=>saveMonth($('expMonth').value);
+$('expBanGo').onclick=()=>{const p=pendingMonths();if(p.length){$('expMonth').value=p[0];saveMonth(p[0])}};
+refreshExport();if(location.hash==='#export')setTimeout(()=>$('expCard').scrollIntoView(),150);
 if(location.hash==='#reveil'){$('wakeBox').hidden=false}
 renderHist();
 addEventListener('resize',()=>{if(!$('cRes').hidden&&current)showResult(current,lastFull)});
