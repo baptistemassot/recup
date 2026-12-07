@@ -19,7 +19,7 @@
 :root{--bg:#f2f5f4;--card:#fff;--ink:#14201c;--mute:#586762;--line:#dce4e0;--accent:#1d4e6b;--accent-soft:#e1ecf2;--ok:#2b8553;--warn:#b87414;--bad:#c0392f;--ok-soft:#e0f0e7;--warn-soft:#f8ebd3;--bad-soft:#f8e0dd;--fd:'Barlow Condensed','Arial Narrow',sans-serif;--fb:'Barlow',system-ui,sans-serif;color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1614;--card:#16211e;--ink:#e8efec;--mute:#9aaaa4;--line:#26332f;--accent:#82b6d6;--accent-soft:#1a2c37;--ok:#58b784;--warn:#e2a54c;--bad:#e8766d;--ok-soft:#17301f;--warn-soft:#352a14;--bad-soft:#3b1e1c;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#0e1614;--card:#16211e;--ink:#e8efec;--mute:#9aaaa4;--line:#26332f;--accent:#82b6d6;--accent-soft:#1a2c37;--ok:#58b784;--warn:#e2a54c;--bad:#e8766d;--ok-soft:#17301f;--warn-soft:#352a14;--bad-soft:#3b1e1c;color-scheme:dark}
-*{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--ink);font:400 16px/1.45 var(--fb);-webkit-text-size-adjust:100%}
+*{box-sizing:border-box}html,body{margin:0}body{background:transparent;color:var(--ink);font:400 16px/1.45 var(--fb);-webkit-text-size-adjust:100%}
 h1,h2,h3{font-family:var(--fd);font-weight:600;margin:0;text-wrap:balance}p{margin:0}button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -110,7 +110,13 @@ details>summary::-webkit-details-marker{display:none}details>summary::after{cont
 <style>.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin:4px 0 8px}.legend i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
 svg.ch{width:100%;height:auto;display:block}svg.ch text{fill:var(--mute);font:11px var(--fb)}svg.ch .grid{stroke:var(--line);stroke-width:1}
 table.wk{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}table.wk th,table.wk td{text-align:right;padding:7px 4px;border-top:1px solid var(--line)}table.wk th:first-child,table.wk td:first-child{text-align:left}table.wk th{font-weight:500;color:var(--mute);border-top:0}
-.range{display:flex;gap:6px}.range button{flex:1;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px;cursor:pointer}.range button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:600}</style>
+.range{display:flex;gap:6px}.range button{flex:1;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px;cursor:pointer}.range button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:600}
+/* photo de fond */
+body::before{content:"";position:fixed;inset:0;z-index:-2;background:url(fond.jpg) center 35%/cover no-repeat}
+body::after{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(180deg,color-mix(in srgb,var(--bg) 18%,transparent),color-mix(in srgb,var(--bg) 42%,transparent) 50%,color-mix(in srgb,var(--bg) 66%,transparent))}
+.top{background:color-mix(in srgb,var(--bg) 70%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.card{background:color-mix(in srgb,var(--card) 84%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+</style>
 <section class="panel" id="p-load" role="tabpanel">
   <div class="card"><h2>Charge d'entraînement</h2><p class="mute">Charge = durée x RPE de chaque séance. La charge aiguë suit les 7 derniers jours, la chronique les 28 derniers.</p>
     <div class="legend"><span><i style="background:var(--mute);opacity:.45"></i>Charge du jour</span><span><i style="background:var(--warn)"></i>Aiguë (7 j)</span><span><i style="background:var(--accent)"></i>Chronique (28 j)</span></div>
