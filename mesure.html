@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d1117">
+<title>Mesure HRV du matin</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Récup">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE calme, clinique, matinal
+   IDEA un moniteur cardiaque de chevet qui rend un bilan de forme
+   PICTURE anneau de chrono + tachogramme RR, puis spectre LF/HF et barres vs référence
+   COLOUR nuit #0d1117, encre claire, corail cardiaque (debout), bleu (couché), vert/orange pour le verdict
+   TYPE Inter Tight chiffres, Inter texte ; LAYOUT une colonne, mobile d'abord */
+:root{--bg:#0d1117;--panel:#161b22;--line:#262d36;--ink:#e8edf2;--mute:#8b96a3;--acc:#ff5d5d;--su:#6ea8ff;--ok:#4ad19a;--warn:#f5b041;--bad:#ff7a59}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:radial-gradient(900px 420px at 50% -180px,#1f2d3d,transparent 70%) no-repeat,var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:600px;margin:0 auto;padding:20px 16px 60px}
+h1,h2,.num{font-family:"Inter Tight",Inter,sans-serif}
+h1{font-size:28px;line-height:1.1;margin:4px 0 2px;font-weight:800}
+h2{font-size:18px;margin:0 0 12px;font-weight:700}
+h3{font-size:14px;margin:18px 0 8px;color:var(--mute);font-weight:600}
+.sub{color:var(--mute);font-size:14px;margin:0}
+.card{background:linear-gradient(180deg,#19212b,#151a21);border:1px solid var(--line);border-radius:20px;padding:20px;margin-top:16px;box-shadow:0 10px 30px #0005,inset 0 1px 0 #ffffff08}
+.hero{position:relative;padding:8px 0 4px}.ecg{position:absolute;inset:-6px -16px auto;width:calc(100% + 32px);height:84px;opacity:.5;pointer-events:none}
+.ecg path{fill:none;stroke:url(#eg);stroke-width:2;stroke-dasharray:900;stroke-dashoffset:900;animation:ecg 2.6s ease-out forwards}@keyframes ecg{to{stroke-dashoffset:0}}
+.brand{position:relative;display:flex;gap:14px;align-items:center}.logo{flex:none;width:48px;height:48px;border-radius:14px;display:grid;place-items:center;font-size:24px;color:#fff;background:linear-gradient(135deg,#ff6b6b,#ff8f5a);box-shadow:0 8px 24px #ff5d5d44}
+.kp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 4px}@media(min-width:500px){.kp{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.k em{font-style:normal;font-size:12px;font-weight:600;display:block;margin-top:2px}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600;color:var(--pc);background:color-mix(in srgb,var(--pc) 16%,transparent)}
+.hist tbody tr:hover{background:#ffffff05}
+button{font:600 16px Inter,sans-serif;border:0;border-radius:12px;min-height:48px;padding:0 18px;cursor:pointer;color:var(--ink);background:#222a34}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.main{background:linear-gradient(135deg,#ff6b6b,#ff8a5c);color:#1a0505;width:100%;font-size:17px;box-shadow:0 8px 22px #ff5d5d33;transition:transform .15s}button.main:not(:disabled):active{transform:scale(.98)}
+button:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>button{flex:1}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;background:#0f141a;border-radius:12px;padding:4px;margin-bottom:14px}
+.seg button{min-height:42px;background:transparent;color:var(--mute);font-size:15px;padding:0 6px}
+.seg button.on{background:linear-gradient(#2e3946,#27303b);color:var(--ink);box-shadow:inset 0 1px 0 #ffffff12,0 2px 8px #0006}
+.lab{font-size:13px;color:var(--mute);margin:0 0 6px}
+.fig{position:relative;height:130px;margin-top:8px}.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.note{font-size:13px;color:var(--warn);margin:10px 0 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p style="margin:0 0 6px"><a href="./" style="color:var(--su);font-size:14px;text-decoration:none">← Retour à Récup</a></p>
+  <header class="hero">
+    <svg class="ecg" viewBox="0 0 600 84" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="eg" x1="0" x2="1"><stop offset="0" stop-color="#6ea8ff" stop-opacity="0"/><stop offset=".5" stop-color="#ff5d5d"/><stop offset="1" stop-color="#ff5d5d" stop-opacity="0"/></linearGradient></defs>
+      <path d="M0 52H150l8-5 8 5h26l6 9 9-50 10 62 7-21h36l12-7 12 7H340l8-5 8 5h26l6 9 9-50 10 62 7-21h36l12-7 12 7H600"/></svg>
+    <div class="brand"><span class="logo">♥</span><div><h1>HRV du matin</h1>
+    <p class="sub">Test couché-debout et analyse spectrale, méthode Schmitt (inCORPUS)</p></div></div>
+  </header>
+
+  <section class="card" id="wakeBox" hidden style="margin-top:0;border-color:#6ea8ff55"><h2 style="margin:0 0 6px">Bonjour</h2><p class="sub">Garde le bracelet ou la ceinture sur toi, connecte-la, puis lance le test couché-debout. Reste allongé jusqu'à la vibration.</p></section>
+  <style>
+  .status{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+  .dot{width:10px;height:10px;border-radius:50%;background:#4a5360;flex:none}
+  .dot.on{background:var(--ok);box-shadow:0 0 0 4px #4ad19a22}
+  .hrlive{margin-left:auto;font:700 22px "Inter Tight";white-space:nowrap}
+  .hrlive small{font-size:13px;color:var(--mute);font-weight:500}
+  .beat{color:var(--acc);display:inline-block}.beat.pulse{animation:p .35s ease-out}
+  @keyframes p{0%{transform:scale(1.35)}100%{transform:scale(1)}}
+  .demo{margin-top:12px;font-size:14px;color:var(--mute);display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .demo label{display:flex;gap:6px;align-items:center}
+  .demo button{min-height:38px;font-size:14px}
+  </style>
+  <section class="card">
+    <div class="status"><span class="dot" id="dot"></span><span id="stTxt">Non connecté</span>
+      <span class="hrlive"><span class="beat" id="heart">♥</span> <span id="hrNow">--</span> <small>bpm</small></span></div>
+    <div class="row"><button id="bConn">Ceinture cardio</button><button id="bDemo">Mode démo</button></div>
+    <div class="demo" id="demoBox" hidden>
+      <label><input type="checkbox" id="demoFat"> Simuler une fatigue</label>
+      <button id="bSeed">Créer 5 tests de référence démo</button>
+    </div>
+    <p class="note" id="btNote" hidden></p>
+    <details id="logBox" hidden><summary>Journal de connexion</summary><pre id="log" style="white-space:pre-wrap;font-size:12px;color:var(--mute);margin:8px 0 0"></pre></details>
+  </section>
+
+  <section class="card" id="cSetup">
+    <h2>Protocole</h2>
+    <div class="seg" id="sMode"><button data-v="ortho">Couché → debout</button><button data-v="rapide">Mesure rapide</button></div>
+    <div id="oOpts">
+      <p class="lab">Durées (l'analyse porte sur les 4 dernières minutes de chaque position)</p>
+      <div class="seg" id="sProto"><button data-v="8-7">8 + 7 min (Schmitt)</button><button data-v="5-5">5 + 5 min</button></div>
+      <p class="sub" style="margin:-4px 0 14px">Allongé sur le dos au réveil, puis debout sans bouger quand l'appli vibre.</p>
+    </div>
+    <div id="rOpts" hidden>
+      <p class="lab">Position</p>
+      <div class="seg" id="sPos"><button data-v="Couché">Couché</button><button data-v="Assis">Assis</button><button data-v="Debout">Debout</button></div>
+      <p class="lab">Stabilisation (non comptée)</p>
+      <div class="seg" id="sStab"><button data-v="0">0 s</button><button data-v="30">30 s</button><button data-v="60">60 s</button><button data-v="120">2 min</button></div>
+      <p class="lab">Durée de mesure</p>
+      <div class="seg" id="sDur"><button data-v="60">1 min</button><button data-v="120">2 min</button><button data-v="180">3 min</button><button data-v="300">5 min</button></div>
+    </div>
+    <button class="main" id="bStart" disabled>Démarrer</button>
+  </section>
+
+  <style>
+  .ringbox{position:relative;width:min(240px,70vw);aspect-ratio:1;margin:6px auto 10px}
+  .ringbox svg{width:100%;height:100%;transform:rotate(-90deg);filter:drop-shadow(0 0 12px #ff5d5d38)}
+  .ringtxt{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+  .ringtxt .t{font:800 48px/1 "Inter Tight";letter-spacing:-.02em}
+  .ringtxt .ph{font-size:15px;color:var(--mute);margin-top:6px;font-weight:600}
+  .mini{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:6px}
+  .standup{background:var(--acc);color:#1a0505;text-align:center;font:800 28px "Inter Tight";border-radius:14px;padding:14px;margin-bottom:12px}
+  </style>
+  <section class="card" id="cRun" hidden>
+    <div class="standup" id="standup" hidden>Lève-toi maintenant</div>
+    <div class="ringbox">
+      <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="none" stroke="#222a34" stroke-width="6"/>
+        <circle id="ring" cx="50" cy="50" r="45" fill="none" stroke="var(--acc)" stroke-width="6" stroke-linecap="round" stroke-dasharray="282.74" stroke-dashoffset="282.74"/></svg>
+      <div class="ringtxt"><div class="t num" id="tLeft">0:00</div><div class="ph" id="tPhase">Couché</div></div>
+    </div>
+    <p class="sub" id="tHint" style="text-align:center">Respire normalement, ne bouge pas, ne parle pas.</p>
+    <div class="fig"><canvas id="tacho"></canvas></div>
+    <div class="mini"><span>Intervalles RR (ms)</span><span id="tCount">0 battement</span></div>
+    <div class="row" style="margin-top:14px"><button id="bStop">Annuler</button></div>
+  </section>
+
+  <style>
+  .verdict{border-radius:16px;padding:16px 18px;margin-bottom:6px;border:1px solid #ffffff0d}
+  .verdict b{display:block;font:800 26px/1.15 "Inter Tight";margin-bottom:6px;letter-spacing:-.01em}
+  .verdict p{margin:0;font-size:14px}
+  .big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  .big .v{font:800 64px/1 "Inter Tight";letter-spacing:-.03em}
+  .big .u{color:var(--mute);font-size:16px}
+  .badge{margin-left:auto;font-size:13px;font-weight:600;padding:6px 10px;border-radius:99px;white-space:nowrap}
+  .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+  .k{background:#0f141a;border-radius:12px;padding:10px 12px}
+  .k b{display:block;font:700 22px "Inter Tight";white-space:nowrap}
+  .k span{font-size:12px;color:var(--mute)}
+  .cmp{display:grid;grid-template-columns:5.2em minmax(0,1fr) 4.2em;gap:4px 10px;align-items:center;font-size:14px}
+  .cmp .nm{color:var(--mute)}
+  .cmp .pc{text-align:right;font-weight:600;white-space:nowrap}
+  .bar{position:relative;height:22px;background:#0f141a;border-radius:6px;overflow:hidden}
+  .bar::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:#3a4450}
+  .bar .zone{position:absolute;top:0;bottom:0;background:#4ad19a14}
+  .bar i{position:absolute;top:4px;bottom:4px;border-radius:3px}
+  .bar span{position:absolute;right:6px;top:1px;font-size:12px;color:var(--mute)}
+  .legend{display:flex;gap:16px;font-size:13px;color:var(--mute);margin-top:6px;flex-wrap:wrap}
+  .legend i{display:inline-block;width:12px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+  .feel{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+  .feel .seg{margin:6px 0 0}
+  .tbl{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+  .tbl th,.tbl td{padding:6px 3px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  .tbl th:first-child,.tbl td:first-child{text-align:left;color:var(--mute)}
+  .tbl th{font-size:12px;color:var(--mute);font-weight:500}
+  </style>
+  <section class="card" id="cRes" hidden>
+    <h2 id="rTitle">Résultat</h2>
+    <div id="rOrtho">
+      <div class="verdict" id="vBox"><b id="vTitle"></b><p id="vTxt"></p></div>
+      <div class="kp" id="kpis"></div>
+      <style>
+      .interp{list-style:none;padding:0;margin:0}
+      .interp li{position:relative;padding:10px 0 10px 18px;border-bottom:1px solid var(--line);font-size:15px}
+      .interp li::before{content:"";position:absolute;left:0;top:18px;width:8px;height:8px;border-radius:50%;background:var(--c,#8b96a3)}
+      .interp li b{font-weight:600}
+      .interp li small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
+      .tips{background:#0f141a;border-radius:12px;padding:12px 14px;margin-top:12px;font-size:14px}
+      .tips b{display:block;margin-bottom:4px}.tips ul{margin:0;padding-left:18px}.tips li{margin:4px 0}
+      .tips p{margin:6px 0 0;color:var(--mute);font-size:12px}
+      </style>
+      <h3>Ce que ça veut dire</h3>
+      <ul class="interp" id="interp"></ul>
+      <div class="tips" id="tips"></div>
+      <h3>Écart à ta référence (médiane de tes tests « en forme »)</h3>
+      <div id="cmpBox"></div>
+      <h3>Valeurs du jour</h3>
+      <div style="overflow-x:auto"><table class="tbl" id="valTbl"></table></div>
+      <h3>Spectre de puissance (0 à 0,5 Hz)</h3>
+      <div class="fig" style="height:170px"><canvas id="psd"></canvas></div>
+      <div class="legend"><span><i style="background:var(--su)"></i>Couché</span><span><i style="background:var(--acc)"></i>Debout</span><span>Bandes : LF 0,04–0,15 Hz · HF 0,15–0,40 Hz</span></div>
+      <p class="note" id="respNote" hidden></p>
+    </div>
+    <div id="rQuick">
+      <div class="big"><span class="v num" id="rRmssd">--</span><span class="u">ms RMSSD</span><span class="badge" id="rQual"></span></div>
+      <div class="grid">
+        <div class="k"><b id="rLn">--</b><span>ln RMSSD</span></div>
+        <div class="k"><b id="rHr">--</b><span>FC moy. (bpm)</span></div>
+        <div class="k"><b id="rSdnn">--</b><span>SDNN (ms)</span></div>
+        <div class="k"><b id="rLf">--</b><span>LF (ms²)</span></div>
+        <div class="k"><b id="rHf">--</b><span>HF (ms²)</span></div>
+        <div class="k"><b id="rArt">--</b><span>Artefacts (%)</span></div>
+      </div>
+    </div>
+    <h3>Tachogramme</h3>
+    <div class="fig"><canvas id="tacho2"></canvas></div>
+    <div class="feel">
+      <p class="lab">Ton ressenti ce matin ? Les tests « en forme » construisent ta référence.</p>
+      <div class="seg" id="sFeel"><button data-v="forme">En forme</button><button data-v="fatigue">Fatigué</button><button data-v="?">Pas sûr</button></div>
+    </div>
+    <div class="row" style="margin-top:14px"><button id="bAgain">Nouvelle mesure</button><button id="bBack" class="main">Voir dans Récup</button></div>
+  </section>
+
+  <style>
+  .hist{width:100%;border-collapse:collapse;font-size:13px}
+  .hist th,.hist td{padding:8px 3px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  .hist th{color:var(--mute);font-weight:500;font-size:12px}
+  .hist th:first-child,.hist td:first-child{text-align:left}
+  .hist td button{min-height:32px;padding:0 8px;font-size:13px;background:transparent;color:var(--mute)}
+  .hist td button.f{color:var(--ink);background:#222a34}
+  .empty{color:var(--mute);font-size:14px}
+  details{margin-top:16px;color:var(--mute);font-size:14px}
+  summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:32px}
+  details li{margin:5px 0}details b{color:var(--ink)}
+  </style>
+  <section class="card">
+    <h2>Historique</h2>
+    <p class="sub" id="refInfo" style="margin-bottom:8px"></p>
+    <div id="trendBox" hidden>
+      <p class="lab">HF couché (ms², échelle log) · pointillés = ta référence</p>
+      <div class="fig" style="height:110px"><canvas id="trHF"></canvas></div>
+      <p class="lab" style="margin-top:10px">FC couché (bpm)</p>
+      <div class="fig" style="height:90px;margin-bottom:14px"><canvas id="trHR"></canvas></div>
+    </div>
+    <div id="hist" style="overflow-x:auto"></div>
+    <div class="row" style="margin-top:12px"><button id="bCsv">Exporter CSV</button></div>
+    <details>
+      <summary>Comprendre tes chiffres</summary>
+      <ul>
+        <li><b>Couché, c'est le frein.</b> Au repos allongé, le cœur est surtout piloté par le nerf vague (parasympathique). Le HF couché, lié à l'arythmie respiratoire, en est le reflet principal. Plus il est haut par rapport à ta norme, plus ton frein vagal est présent.</li>
+        <li><b>Debout, c'est l'accélérateur.</b> Se lever demande de retirer le frein et d'activer le sympathique pour tenir la pression artérielle. On attend une FC qui monte, un HF qui chute et un LF/HF qui grimpe. Un LF debout effondré traduit une réponse sympathique moins forte que d'habitude.</li>
+        <li><b>LF</b> mélange plusieurs influences : vagale, sympathique et vasomotrice (régulation de la pression). Il ne faut pas le lire comme du « sympathique pur ».</li>
+        <li><b>LF+HF</b> (puissance totale) résume la variabilité globale. Chez les athlètes de Schmitt (2013), elle passe d'environ 5 800 à 2 500 ms² couché en état de fatigue, soit une division par plus de deux.</li>
+        <li><b>FC</b> : dans la même étude, la fatigue ajoute en moyenne 6 bpm couché et 9 bpm debout (médianes élite : 55 → 63 bpm couché, 77 → 88 bpm debout).</li>
+        <li><b>Compare-toi à toi-même.</b> Les valeurs absolues varient énormément d'un athlète à l'autre. C'est l'écart à ta propre référence qui compte, pas le chiffre brut.</li>
+        <li><b>La dispersion compte aussi.</b> En fatigue, les valeurs deviennent plus instables d'un jour à l'autre (Schmitt 2013). D'autres travaux (Plews) ont au contraire vu un resserrement chez un triathlète en surmenage. Un changement net de régularité mérite ton attention dans les deux sens.</li>
+        <li><b>Un seul test ne décide pas.</b> Schmitt insiste : aucun marqueur n'est décisif seul. Croise avec le ressenti, le sommeil, la charge et les perfs, et regarde la tendance sur plusieurs jours.</li>
+        <li><b>Mêmes conditions chaque jour :</b> même lieu, même heure, même ceinture, même position. Dans l'étude, la fatigue était définie par le questionnaire de la SFMS (plus de 20 réponses négatives sur 54). Ton bouton « ressenti » en est une version simplifiée.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>La méthode</summary>
+      <ul>
+        <li><b>Test :</b> 8 min allongé puis 7 min debout au réveil, à jeun (Schmitt et al., 2013 et 2015). On analyse les 4 dernières minutes de chaque position.</li>
+        <li><b>Spectre :</b> RR rééchantillonnés à 4 Hz, tendance retirée, méthode de Welch (fenêtres de Hann de 64 s). LF 0,04–0,15 Hz, HF 0,15–0,40 Hz, en ms².</li>
+        <li><b>Référence :</b> médiane de tes 10 derniers tests notés « en forme » (3 minimum). Un paramètre est marqué en baisse sous −40 % ou en hausse au-dessus de +70 % pour LF et HF, et à ±7 % pour la FC. Ces seuils sont un choix de l'appli, l'étude ne les publie pas.</li>
+        <li><b>Type 1 :</b> HF ↓ couché et LF ↓ debout, FC ↑. Le profil le plus fréquent (42 tests sur 57 typés dans l'étude).</li>
+        <li><b>Type 2 :</b> LF ↑ couché et LF ↓ debout, FC debout ↑ (8 tests).</li>
+        <li><b>Type 3 :</b> HF ↓ couché et HF ↑ debout (6 tests).</li>
+        <li><b>Type 4 :</b> HF ↑ couché et FC ↓ couché. Rare (1 test).</li>
+        <li>Si tu respires à moins de 9 cycles/min, une partie de la respiration tombe dans la bande LF : le HF est alors sous-estimé.</li>
+        <li>Cette appli reprend la méthode publiée. Ce n'est pas l'algorithme d'inCORPUS, et ce n'est pas un outil médical.</li>
+      </ul>
+    </details>
+  </section>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const SPEED=location.hash==='#fast'?30:1;
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const cfg=Object.assign({mode:'ortho',proto:'8-7',pos:'Couché',stab:'60',dur:'120'},store.get('hrv-cfg',{}));
+let device=null,demoTimer=null,demoPost='su',wake=null,actx=null;
+let lastFull={},running=false,phases=[],pi=0,ph0=0,tick=null,data={},current=null;
+
+// ---------- réglages ----------
+function seg(id,key,after){const el=$(id);const paint=()=>el.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===cfg[key]));
+  el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||running)return;cfg[key]=b.dataset.v;store.set('hrv-cfg',cfg);paint();after&&after()});paint()}
+const modeUI=()=>{$('oOpts').hidden=cfg.mode!=='ortho';$('rOpts').hidden=cfg.mode==='ortho';$('bStart').textContent=cfg.mode==='ortho'?'Démarrer le test couché-debout':'Démarrer la mesure'};
+seg('sMode','mode',modeUI);seg('sProto','proto');seg('sPos','pos');seg('sStab','stab');seg('sDur','dur');modeUI();
+
+// ---------- Bluetooth ----------
+let hrSeen=0,rrSeen=0,rrTimer=null;
+const logL=m=>{$('log').textContent+=new Date().toLocaleTimeString('fr-FR')+'  '+m+'\n';$('logBox').hidden=false};
+if(!navigator.bluetooth){const n=$('btNote');n.hidden=false;
+  n.textContent="Ce navigateur ne gère pas le Bluetooth web. Utilise Chrome sur Android ou ordinateur (sur iPhone : navigateur Bluefy). Le mode démo marche partout.";$('bConn').disabled=true}
+function setConn(on,label){$('dot').classList.toggle('on',on);$('stTxt').textContent=label;$('bStart').disabled=!on;
+  const live=on&&!demoTimer;  $('bConn').textContent=live?'Déconnecter':'Ceinture cardio';$('bDemo').textContent=demoTimer?'Arrêter la démo':'Mode démo';$('demoBox').hidden=!demoTimer}
+function parseHR(dv){const f=dv.getUint8(0);let i=1,hr;
+  if(f&1){hr=dv.getUint16(i,true);i+=2}else{hr=dv.getUint8(i);i+=1}
+  if(f&8)i+=2;const rr=[];if(f&16)for(;i+1<dv.byteLength;i+=2)rr.push(dv.getUint16(i,true)*1000/1024);return{hr,rr}}
+async function gattConnect(){setConn(false,'Connexion…');
+  const ch=await (await (await device.gatt.connect()).getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
+  await ch.startNotifications();ch.addEventListener('characteristicvaluechanged',e=>{const {hr,rr}=parseHR(e.target.value);hrSeen++;rrSeen+=rr.length;onData(hr,rr)});
+  setConn(true,device.name||'Ceinture connectée');watchRR()}
+function watchRR(){hrSeen=0;rrSeen=0;clearTimeout(rrTimer);$('btNote').hidden=true;
+  rrTimer=setTimeout(()=>{if(hrSeen>5&&rrSeen===0){const n=$('btNote');n.hidden=false;n.textContent='Cet appareil envoie la fréquence cardiaque mais pas les intervalles entre battements (RR). Le test HRV est impossible avec ce flux : utilise une ceinture cardio.';logL('Aucun intervalle RR reçu en 20 s ('+hrSeen+' mesures de FC)')}
+    else logL('Intervalles RR reçus : '+rrSeen+' en 20 s')},20000)}
+
+$('bConn').onclick=async()=>{if(device&&device.gatt.connected){device.gatt.disconnect();return}
+  try{device=await navigator.bluetooth.requestDevice({filters:[{services:['heart_rate']},...['Polar','HRM','Garmin','Wahoo','TICKR','COROS','Coros','Suunto','Decathlon','Kiprun','Domyos','Movesense','Magene','iGPSPORT','Bryton','CooSpo','HW'].map(n=>({namePrefix:n}))],optionalServices:['heart_rate']});
+    device.addEventListener('gattserverdisconnected',async()=>{setConn(false,'Ceinture déconnectée');
+      if(running){$('tHint').textContent='Signal perdu, reconnexion…';try{await gattConnect();$('tHint').textContent='Reconnectée.'}catch(e){stopRun()}}});
+    await gattConnect()}catch(e){if(e.name!=='NotFoundError')setConn(false,e.name==='NotFoundError'?'':(/heart_rate|service/i.test(e.message)?'Cet appareil n\'est pas une ceinture cardio':'Échec : '+e.message))}};
+
+// ---------- démo : RR simulés (arythmie respiratoire + onde LF) ----------
+function simRR(t,post,fat){const s=post==='st'?{b:790,hf:22,lf:42}:{b:1060,hf:68,lf:38};
+  if(fat){s.b*=post==='st'?.86:.88;s.hf*=.45;s.lf*=post==='st'?.5:.7}
+  return s.b+s.hf*Math.sin(2*Math.PI*t/4300)+s.lf*Math.sin(2*Math.PI*t/10500+1)+(Math.random()-.5)*20}
+$('bDemo').onclick=()=>{
+  if(demoTimer){clearTimeout(demoTimer);demoTimer=null;setConn(false,'Non connecté');return}
+  if(device&&device.gatt.connected)device.gatt.disconnect();
+  let t=0;const beat=()=>{let rr=simRR(t,demoPost,$('demoFat').checked);if(Math.random()<.006)rr+=450;t+=rr;
+    onData(Math.round(60000/rr),[rr]);demoTimer=setTimeout(beat,rr/SPEED)};
+  demoTimer=setTimeout(beat,300);setConn(true,'Démo (données simulées)')};
+$('bSeed').onclick=()=>{const h=store.get('hrv-hist',[]);
+  for(let k=5;k>=1;k--){const d=new Date(Date.now()-k*864e5),e={id:Date.now()-k,date:isoDay(d),heure:'07:00',mode:'ortho',proto:'8-7',demo:true,ressenti:'forme'};
+    for(const p of ['su','st']){const raw=[];let t=0,dur=p==='su'?480e3:420e3;while(t<dur){const r=simRR(t,p,false)*(1+(Math.random()-.5)*.06);raw.push(r);t+=r}
+      e[p]=slim(analyse(raw,clean(raw),240))}
+    h.unshift(e)}
+  store.set('hrv-hist',h.sort((a,b)=>b.id-a.id));renderHist()};
+
+// ---------- nettoyage & calculs ----------
+const median=a=>{const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
+function acceptNext(okList,r){if(r<300||r>2000)return false;const last=okList.filter(v=>v!==null).slice(-5);
+  if(last.length<3)return true;const ref=median(last);return Math.abs(r-ref)/ref<=.2}
+function clean(raw){const ok=[];for(const r of raw)ok.push(acceptNext(ok,r)?r:null);return ok}
+
+function fft(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}}
+  for(let len=2;len<=n;len<<=1){const a=-2*Math.PI/len;for(let i=0;i<n;i+=len)for(let k=0;k<len/2;k++){
+    const c=Math.cos(a*k),s=Math.sin(a*k),xr=re[i+k+len/2]*c-im[i+k+len/2]*s,xi=re[i+k+len/2]*s+im[i+k+len/2]*c;
+    re[i+k+len/2]=re[i+k]-xr;im[i+k+len/2]=im[i+k]-xi;re[i+k]+=xr;im[i+k]+=xi}}}
+function spectrum(ts,rr){const fs=4;if(rr.length<20)return null;
+  const y=[];let j=0;for(let t=ts[0];t<=ts[ts.length-1];t+=1000/fs){while(j<ts.length-2&&ts[j+1]<t)j++;
+    const a=(t-ts[j])/(ts[j+1]-ts[j]);y.push(rr[j]+(rr[j+1]-rr[j])*Math.min(1,Math.max(0,a)))}
+  const n=y.length,mx=(n-1)/2,my=y.reduce((a,b)=>a+b,0)/n;let sxy=0,sxx=0;y.forEach((v,i)=>{sxy+=(i-mx)*(v-my);sxx+=(i-mx)**2});
+  const sl=sxy/sxx,yd=y.map((v,i)=>v-my-sl*(i-mx));
+  const N=256;if(n<N)return null;const w=Array.from({length:N},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/(N-1))),U=w.reduce((a,b)=>a+b*b,0);
+  const p=new Array(N/2+1).fill(0);let segs=0;
+  for(let s=0;s+N<=n;s+=N/2){const re=yd.slice(s,s+N).map((v,i)=>v*w[i]),im=new Array(N).fill(0);fft(re,im);
+    for(let k=0;k<=N/2;k++)p[k]+=(re[k]**2+im[k]**2)/(fs*U)*(k&&k<N/2?2:1);segs++}
+  const f=p.map((_,k)=>k*fs/N),P=p.map(v=>v/segs),df=fs/N;
+  const band=(a,b)=>P.reduce((s,v,k)=>f[k]>=a&&f[k]<b?s+v*df:s,0);
+  let pk=0;for(let k=0;k<P.length;k++)if(f[k]>=.12&&f[k]<=.5&&(!pk||P[k]>P[pk]))pk=k;
+  return{f,p:P,lf:band(.04,.15),hf:band(.15,.4),fresp:f[pk]*60}}
+
+function analyse(raw,ok,winSec){
+  const t=[];let c=0;for(const r of raw){c+=r;t.push(c)}const t0=winSec?c-winSec*1000:-1;
+  const idx=raw.map((_,i)=>i).filter(i=>t[i]>=t0);if(idx.length<20)return null;
+  const v=idx.filter(i=>ok[i]!==null),vals=v.map(i=>ok[i]),d=[];
+  for(let k=1;k<idx.length;k++)if(ok[idx[k]]!==null&&ok[idx[k-1]]!==null)d.push(ok[idx[k]]-ok[idx[k-1]]);
+  if(vals.length<15||d.length<10)return null;
+  const mean=vals.reduce((a,b)=>a+b,0)/vals.length,rmssd=Math.sqrt(d.reduce((a,b)=>a+b*b,0)/d.length);
+  const sp=spectrum(v.map(i=>t[i]),vals);
+  return{hr:60000/mean,rmssd,ln:Math.log(rmssd),sdnn:Math.sqrt(vals.reduce((a,b)=>a+(b-mean)**2,0)/(vals.length-1)),
+    pnn:100*d.filter(x=>Math.abs(x)>50).length/d.length,n:idx.length,art:100*(idx.length-vals.length)/idx.length,
+    lf:sp?sp.lf:null,hf:sp?sp.hf:null,tp:sp?sp.lf+sp.hf:null,lfhf:sp?sp.lf/sp.hf:null,hfnu:sp?100*sp.hf/(sp.lf+sp.hf):null,fresp:sp?sp.fresp:null,psd:sp}}
+const r1=x=>x==null?null:Math.round(x*10)/10;
+function slim(a){if(!a)return null;const o={};for(const k of ['hr','rmssd','ln','sdnn','pnn','art','lf','hf','tp','lfhf','hfnu','fresp'])o[k]=k==='ln'||k==='lfhf'?(a[k]==null?null:Math.round(a[k]*100)/100):r1(a[k]);return o}
+
+// ---------- référence & typologie (Schmitt et al. 2015) ----------
+const KEYS=[['su','hr','FC'],['su','lf','LF'],['su','hf','HF'],['su','tp','LF+HF'],['st','hr','FC'],['st','lf','LF'],['st','hf','HF'],['st','tp','LF+HF']];
+function reference(excl){const refs=store.get('hrv-hist',[]).filter(e=>e.mode==='ortho'&&e.ressenti==='forme'&&e.id!==excl&&e.su&&e.st).slice(0,10);
+  if(refs.length<3)return{n:refs.length};const m={su:{},st:{}};
+  for(const [p,k] of KEYS)m[p][k]=median(refs.map(e=>e[p][k]).filter(x=>x!=null));m.n=refs.length;return m}
+function flag(k,ratio){if(k==='hr')return ratio>1.07?1:ratio<.93?-1:0;return ratio<.6?-1:ratio>1.7?1:0}
+function classify(e,ref){
+  if(!ref||ref.n<3)return{type:'build',title:`Référence en construction (${ref?ref.n:0}/3)`,txt:'Note tes prochains tests « en forme » : à partir de 3, l\'appli compare chaque matin à ta propre norme et cherche un profil de fatigue.',col:'#8b96a3'};
+  const F={su:{},st:{}};for(const [p,k] of KEYS)F[p][k]=flag(k,e[p][k]/ref[p][k]);
+  const any=KEYS.some(([p,k])=>F[p][k]);let r;
+  if(F.su.lf===1&&F.st.lf===-1)r=['Type 2','LF élevé couché mais effondré debout, avec une FC debout plus haute. Profil observé sur 8 tests dans l\'étude de Schmitt.'];
+  else if(F.su.hf===-1&&F.st.hf===1)r=['Type 3','HF bas couché mais élevé debout. Profil observé sur 6 tests dans l\'étude.'];
+  else if(F.su.hf===1&&F.su.hr===-1)r=['Type 4','HF très élevé couché avec une FC basse. Profil rare (1 test dans l\'étude).'];
+  else if(F.su.hf===-1&&F.st.lf===-1)r=['Type 1','Baisse de la variabilité couché et debout, FC souvent plus haute. C\'est le profil de fatigue le plus fréquent (42 tests sur 57 typés).'];
+  if(r)return{type:r[0],title:'Fatigue · '+r[0],txt:r[1]+' À croiser avec ton ressenti et ta charge récente.',col:'#ff7a59',F};
+  if(any)return{type:'atyp',title:'Variation sans profil type',txt:'Au moins un paramètre sort de ta zone habituelle, sans correspondre à un des 4 profils. Surveille demain.',col:'#f5b041',F};
+  return{type:'ok',title:'Dans ta norme',txt:'Aucun paramètre ne s\'écarte nettement de ta référence.',col:'#4ad19a',F}}
+
+
+// ---------- interprétation (lecture des travaux de Schmitt) ----------
+const pct=x=>(x>0?'+':'')+Math.round(x)+' %';
+function interpret(e,ref,v){const L=[],add=(c,t,sm)=>L.push(`<li style="--c:${c}">${t}${sm?`<small>${sm}</small>`:''}</li>`);
+  const R='#ff7a59',O='#f5b041',G='#4ad19a',B='#6ea8ff';
+  if(ref.n<3){
+    add(B,`<b>Réponse au lever : +${Math.round(e.st.hr-e.su.hr)} bpm</b>, HF divisé par ${Math.max(1,e.su.hf/e.st.hf).toFixed(1).replace('.',',')} en passant debout.`,'C\'est la réaction attendue : retrait du frein vagal et activation sympathique. Ces chiffres deviendront parlants une fois comparés à ta référence.');
+    add(B,`<b>Repères élite (Schmitt 2013, en forme)</b> : FC couché autour de 55 bpm, debout autour de 77 bpm.`,'À titre indicatif seulement : ta norme personnelle comptera plus que ces médianes de groupe.');
+  }else{const F=v.F,rt=(p,k)=>(e[p][k]/ref[p][k]-1)*100;
+    // couché
+    if(F.su.hf<0&&F.su.hr>0)add(R,`<b>Couché, le frein vagal lâche</b> : HF ${pct(rt('su','hf'))} et FC ${pct(rt('su','hr'))}.`,'C\'est le signal de fatigue le plus net chez Schmitt : HF couché est le paramètre qui baisse le plus quand l\'athlète est fatigué.');
+    else if(F.su.hf<0)add(O,`<b>Couché, HF en baisse</b> (${pct(rt('su','hf'))}) sans FC plus haute.`,'Activité vagale de repos moins présente que d\'habitude. À confirmer demain.');
+    else if(F.su.hf>0&&F.su.hr<0)add(O,`<b>Couché, HF très haut et FC basse</b> (HF ${pct(rt('su','hf'))}, FC ${pct(rt('su','hr'))}).`,'Ça peut être une très bonne récupération (affûtage) ou un tonus vagal excessif, comme dans le type 4. Le ressenti et les perfs tranchent.');
+    else if(F.su.hf>0)add(G,`<b>Couché, HF au-dessus de ta norme</b> (${pct(rt('su','hf'))}).`,'Frein vagal bien présent au repos : en général un bon signe de récupération.');
+    else add(G,`<b>Couché, régulation de repos normale</b> : HF ${pct(rt('su','hf'))}, FC ${pct(rt('su','hr'))}.`);
+    if(F.su.lf>0)add(O,`<b>LF couché élevé</b> (${pct(rt('su','lf'))}).`,'Glissement vers les composantes sympathique et vasomotrice au repos : stress, mauvaise nuit, chaleur, digestion ou alcool peuvent l\'expliquer.');
+    // debout
+    if(F.st.lf<0)add(R,`<b>Debout, l'accélérateur répond moins</b> : LF ${pct(rt('st','lf'))}${F.st.hr>0?`, avec une FC ${pct(rt('st','hr'))}`:''}.`,'Ton organisme mobilise moins bien sa réponse sympathique au lever. Une FC debout qui grimpe compense souvent cette réponse moins efficace.');
+    else if(F.st.hf>0)add(O,`<b>Debout, HF anormalement haut</b> (${pct(rt('st','hf'))}).`,'Le frein vagal ne se retire pas complètement au lever, comme dans le type 3.');
+    else if(F.st.hr>0)add(O,`<b>Debout, FC plus haute</b> (${pct(rt('st','hr'))}) avec des puissances dans la norme.`,'Signe léger : chaleur, déshydratation ou début de fatigue.');
+    else add(G,`<b>Debout, réponse au lever normale</b> : LF ${pct(rt('st','lf'))}, FC ${pct(rt('st','hr'))}.`);
+    const dRef=ref.st.hr-ref.su.hr,dNow=e.st.hr-e.su.hr;
+    if(Math.abs(dNow-dRef)>=6)add(O,`<b>Écart couché-debout de ${Math.round(dNow)} bpm</b> contre ${Math.round(dRef)} bpm d'habitude.`,dNow>dRef?'Le cœur doit accélérer plus que d\'habitude pour tenir la position debout.':'Le cœur accélère moins que d\'habitude au lever.');
+    if(rt('su','tp')<-40&&rt('st','tp')<-40)add(R,`<b>Variabilité globale en chute dans les deux positions</b> (LF+HF ${pct(rt('su','tp'))} couché, ${pct(rt('st','tp'))} debout).`,'C\'est la tendance moyenne de la fatigue dans les études de Schmitt : la puissance totale est divisée par environ deux.');
+  }
+  // fiabilité
+  const slow=[e.su.fresp,e.st.fresp].some(f=>f&&f<9);
+  if(slow)add(O,'<b>Respiration lente</b> (moins de 9 cycles/min).','Une partie de la respiration bascule dans la bande LF : HF sous-estimé, LF surestimé. Respire naturellement, sans contrôler.');
+  if(Math.max(e.su.art,e.st.art)>5)add(O,`<b>Signal bruité</b> (${String(Math.max(e.su.art,e.st.art)).replace('.',',')} % d'artefacts).`,'Humidifie les électrodes et resserre la ceinture. Au-delà de 5 %, l\'interprétation est fragile.');
+  // dispersion
+  const h=store.get('hrv-hist',[]).filter(x=>x.mode==='ortho'&&x.su&&x.su.hf>0),sd=a=>{const m=a.reduce((p,q)=>p+q,0)/a.length;return Math.sqrt(a.reduce((p,q)=>p+(q-m)**2,0)/(a.length-1))};
+  const recent=h.slice(0,7).map(x=>Math.log(x.su.hf)),base=h.filter(x=>x.ressenti==='forme').slice(0,10).map(x=>Math.log(x.su.hf));
+  if(recent.length>=5&&base.length>=5){const r=sd(recent)/sd(base);
+    if(r>1.6)add(O,'<b>Tes valeurs s\'éparpillent</b> sur les 7 derniers tests.','En fatigue, Schmitt observe des HF et FC plus instables d\'un jour à l\'autre : regarde la tendance plutôt que le test isolé.');
+    else if(r<.5)add(O,'<b>Tes valeurs sont inhabituellement figées</b> sur les 7 derniers tests.','Plews a décrit ce resserrement chez un triathlète en surmenage. À surveiller si la charge est élevée.')}
+  // cohérence ressenti
+  if(v&&/^Type/.test(v.type)&&e.ressenti==='forme')add(B,'<b>Tu te sens bien malgré un profil de fatigue.</b>','Le cœur montre parfois la fatigue avant les sensations. Refais le test demain avant de conclure.');
+  if(v&&v.type==='ok'&&e.ressenti==='fatigue')add(B,'<b>Tu te sens fatigué mais le test est normal.</b>','Fatigue plutôt musculaire ou mentale que végétative ? Reste à l\'écoute, surtout pour les séances intenses.');
+  return L.join('')}
+
+function kpis(e,ref){return[['su','hr','FC couché',' bpm'],['su','hf','HF couché',' ms²'],['st','hr','FC debout',' bpm'],['st','lf','LF debout',' ms²']].map(([p,k,l,u])=>{
+  let d='';if(ref.n>=3&&ref[p][k]){const ra=e[p][k]/ref[p][k],f=flag(k,ra),c=f?(f<0?'#ff7a59':'#f5b041'):'#4ad19a';d=`<em style="color:${c}">${pct((ra-1)*100)} vs réf.</em>`}
+  return`<div class="k"><b>${n0(e[p][k])}<small style="font-size:12px;color:var(--mute);font-weight:500">${u}</small></b><span>${l}</span>${d}</div>`}).join('')}
+const TIPS={
+  'Type 1':['Profil de fatigue globale',['Allège la journée : endurance fondamentale courte ou repos, pas d\'intensité.','Soigne sommeil, alimentation et hydratation.','Refais le test demain. Si le profil dure 3 jours ou plus, allège la semaine et parles-en à ton entraîneur.']],
+  'Type 2':['Profil « déséquilibre au repos »',['Cherche les stress hors entraînement : sommeil, examens, déplacements, chaleur.','Évite les séances très intenses aujourd\'hui, garde du volume léger.','Refais le test demain.']],
+  'Type 3':['Profil « mauvais retrait vagal au lever »',['Séance facile, sans intensité.','Surveille hydratation et sensations au lever (vertiges, jambes lourdes).','Refais le test demain.']],
+  'Type 4':['Profil « tonus vagal très élevé »',['Si tu es en affûtage et que tu te sens frais : c\'est peut-être de la bonne forme.','Si les jambes sont lourdes et les perfs en baisse : signe possible de fatigue profonde, allège.','Surveille la répétition de ce profil.']],
+  atyp:['Variation sans profil type',['Entraînement normal, sans chercher à forcer.','Regarde quel paramètre sort de ta zone et refais le test demain.']],
+  ok:['Feu vert',['Tu peux suivre le plan prévu, intensités comprises.','Continue à noter ton ressenti pour enrichir ta référence.']],
+  build:['Construire ta référence',['Fais le test chaque matin dans les mêmes conditions.','Note « en forme » les matins où tu te sens vraiment bien et frais.']]};
+function tipsHTML(v){const t=TIPS[v.type]||TIPS.atyp;return`<b>Pistes pour aujourd'hui · ${t[0]}</b><ul>${t[1].map(x=>`<li>${x}</li>`).join('')}</ul><p>Pistes d'usage courant en suivi d'athlètes, que les études de Schmitt ne prescrivent pas. Elles ne remplacent ni ton entraîneur ni un avis médical.</p>`}
+
+// ---------- tendance ----------
+function drawTrend(){const h=store.get('hrv-hist',[]).filter(x=>x.mode==='ortho'&&x.su&&x.su.hf>0).slice(0,21).reverse(),ref=reference(-1);
+  $('trendBox').hidden=h.length<2;if(h.length<2)return;
+  const col=x=>x.verdict==='ok'?'#4ad19a':/^Type/.test(x.verdict||'')?'#ff7a59':x.verdict==='atyp'?'#f5b041':'#6ea8ff';
+  const one=(cv,get,refv)=>{const [c,W,H]=canvas(cv);if(!W)return;const vals=h.map(get).concat(refv?[refv]:[]);
+    let lo=Math.min(...vals),hi=Math.max(...vals);const pad=(hi-lo||1)*.2;lo-=pad;hi+=pad;
+    const x=i=>14+(W-28)*i/Math.max(1,h.length-1),y=v=>H-10-(H-20)*(v-lo)/(hi-lo);
+    if(refv){c.strokeStyle='#8b96a3';c.setLineDash([4,4]);c.beginPath();c.moveTo(0,y(refv));c.lineTo(W,y(refv));c.stroke();c.setLineDash([])}
+    const gr=c.createLinearGradient(0,0,0,H);gr.addColorStop(0,'#6ea8ff40');gr.addColorStop(1,'#6ea8ff00');c.fillStyle=gr;c.beginPath();h.forEach((d,i)=>i?c.lineTo(x(i),y(get(d))):c.moveTo(x(i),y(get(d))));c.lineTo(x(h.length-1),H);c.lineTo(x(0),H);c.fill();c.strokeStyle='#6ea8ff';c.lineWidth=2;c.beginPath();h.forEach((d,i)=>i?c.lineTo(x(i),y(get(d))):c.moveTo(x(i),y(get(d))));c.stroke();
+    h.forEach((d,i)=>{c.fillStyle=col(d);c.beginPath();c.arc(x(i),y(get(d)),4,0,7);c.fill()})};
+  one($('trHF'),d=>Math.log(d.su.hf),ref.n>=3?Math.log(ref.su.hf):null);one($('trHR'),d=>d.su.hr,ref.n>=3?ref.su.hr:null)}
+
+// ---------- graphes ----------
+function canvas(cv){const dpr=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;const c=cv.getContext('2d');c.scale(dpr,dpr);c.clearRect(0,0,W,H);return[c,W,H]}
+function drawTacho(cv,series){const [c,W,H]=canvas(cv);if(!W)return;
+  const all=series.flatMap(s=>s.ok.filter(v=>v!==null));if(all.length<2)return;
+  let lo=Math.min(...all),hi=Math.max(...all);const pad=Math.max(40,(hi-lo)*.12);lo-=pad;hi+=pad;
+  const tot=series.reduce((a,s)=>a+s.raw.length,0);let off=0;
+  const x=i=>8+(W-16)*i/Math.max(1,tot-1),y=v=>H-8-(H-16)*(Math.min(Math.max(v,lo),hi)-lo)/(hi-lo);
+  c.strokeStyle='#262d36';c.fillStyle='#8b96a3';c.font='11px Inter';
+  [lo+pad,hi-pad].forEach(v=>{c.beginPath();c.moveTo(0,y(v));c.lineTo(W,y(v));c.stroke();c.fillText(Math.round(v),4,y(v)-4)});
+  for(const s of series){c.strokeStyle=s.col;c.lineWidth=1.6;c.lineJoin='round';c.beginPath();let pen=false;
+    s.ok.forEach((v,i)=>{if(v===null){pen=false;return}pen?c.lineTo(x(off+i),y(v)):c.moveTo(x(off+i),y(v));pen=true});c.stroke();
+    c.fillStyle='#f5b041';s.ok.forEach((v,i)=>{if(v===null){c.beginPath();c.arc(x(off+i),y(s.raw[i]),2.5,0,7);c.fill()}});
+    if(off){c.strokeStyle='#8b96a3';c.setLineDash([3,3]);c.beginPath();c.moveTo(x(off),0);c.lineTo(x(off),H);c.stroke();c.setLineDash([])}
+    off+=s.raw.length}}
+function drawPSD(cv,list){const [c,W,H]=canvas(cv);if(!W)return;const L=28,B=20,fx=f=>L+(W-L-8)*f/.5;
+  const mx=Math.max(1,...list.flatMap(s=>s.psd?s.psd.p.filter((_,k)=>s.psd.f[k]<=.5):[]));const fy=v=>H-B-(H-B-8)*v/mx;
+  c.fillStyle='#6ea8ff10';c.fillRect(fx(.04),8,fx(.15)-fx(.04),H-B-8);c.fillStyle='#ff5d5d10';c.fillRect(fx(.15),8,fx(.4)-fx(.15),H-B-8);
+  c.fillStyle='#8b96a3';c.font='11px Inter';c.fillText('LF',fx(.085),20);c.fillText('HF',fx(.26),20);
+  [0,.1,.2,.3,.4,.5].forEach(f=>c.fillText(String(f).replace('.',','),fx(f)-6,H-5));
+  for(const s of list){if(!s.psd)continue;c.strokeStyle=s.col;c.lineWidth=2;c.beginPath();
+    s.psd.f.forEach((f,k)=>{if(f>.5)return;k?c.lineTo(fx(f),fy(s.psd.p[k])):c.moveTo(fx(f),fy(s.psd.p[k]))});c.stroke()}}
+
+// ---------- déroulé ----------
+const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const isoDay=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+function beep(){try{actx=actx||new AudioContext();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+.35)}catch(e){}}
+function onData(hr,rr){if(hr){$('hrNow').textContent=hr;const h=$('heart');h.classList.remove('pulse');void h.offsetWidth;h.classList.add('pulse')}
+  if(!running||!phases[pi].rec)return;const d=data[phases[pi].key];
+  for(const r of rr){d.raw.push(r);d.ok.push(acceptNext(d.ok,r)?r:null)}
+  $('tCount').textContent=d.raw.length+(d.raw.length>1?' battements':' battement');drawTacho($('tacho'),[{...d,col:phases[pi].col}])}
+async function startRun(){
+  if(cfg.mode==='ortho'){const [a,b]=cfg.proto.split('-').map(Number);
+    phases=[{key:'su',dur:a*60,rec:true,label:'Couché',col:'#6ea8ff',hint:'Allongé sur le dos, respire normalement, ne bouge pas.'},
+            {key:'st',dur:b*60,rec:true,label:'Debout',col:'#ff5d5d',hint:'Debout, bras le long du corps, immobile, sans parler.'}]}
+  else{phases=[{key:'stab',dur:+cfg.stab,rec:false,label:'Stabilisation',col:'#8b96a3',hint:'Position '+cfg.pos.toLowerCase()+'. Installe-toi.'},
+            {key:'mes',dur:+cfg.dur,rec:true,label:'Mesure',col:'#ff5d5d',hint:'Respire normalement, ne bouge pas, ne parle pas.'}].filter(p=>p.dur>0)}
+  data={};phases.forEach(p=>data[p.key]={raw:[],ok:[]});running=true;pi=0;demoPost='su';beep();
+  $('cSetup').hidden=true;$('cRes').hidden=true;$('cRun').hidden=false;$('standup').hidden=true;enter(0);
+  try{wake=await navigator.wakeLock?.request('screen')}catch(e){}
+  tick=setInterval(()=>{const p=phases[pi],left=p.dur-(performance.now()-ph0)/1000*SPEED;
+    $('tLeft').textContent=fmt(Math.max(0,Math.ceil(left)));$('ring').style.strokeDashoffset=282.74*Math.max(0,left)/p.dur;
+    if(left<=0){if(pi<phases.length-1)enter(pi+1);else finish()}},200)}
+function enter(i){pi=i;ph0=performance.now();const p=phases[i];$('tPhase').textContent=p.label;$('tHint').textContent=p.hint;
+  $('ring').style.stroke=p.col;$('tCount').textContent='0 battement';drawTacho($('tacho'),[]);
+  if(i>0){navigator.vibrate?.([300,100,300]);beep()}
+  if(p.key==='st'){demoPost='st';$('standup').hidden=false;setTimeout(()=>$('standup').hidden=true,8000/SPEED*1)}}
+function stopRun(){clearInterval(tick);running=false;demoPost='su';try{wake?.release()}catch(e){}$('cRun').hidden=true;$('cSetup').hidden=false}
+function finish(){clearInterval(tick);running=false;demoPost='su';try{wake?.release()}catch(e){}navigator.vibrate?.([120,80,120]);beep();
+  const d=new Date(),e={id:Date.now(),date:isoDay(d),heure:d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),mode:cfg.mode,demo:!!demoTimer,ressenti:null};
+  let full={};
+  if(cfg.mode==='ortho'){e.proto=cfg.proto;full.su=analyse(data.su.raw,data.su.ok,240);full.st=analyse(data.st.raw,data.st.ok,240);e.su=slim(full.su);e.st=slim(full.st)}
+  else{e.pos=cfg.pos;e.dur=+cfg.dur;full.r=analyse(data.mes.raw,data.mes.ok,0);e.r=slim(full.r)}
+  if(e.su||e.st||e.r){e.verdict=e.mode==='ortho'&&e.su&&e.st?classify(e,reference(e.id)).type:null;
+    const h=store.get('hrv-hist',[]);h.unshift(e);store.set('hrv-hist',h);renderHist()}
+  current=e;lastFull=full;showResult(e,full)}
+$('bBack').onclick=()=>{location.href='./#today'};
+$('bStart').onclick=startRun;$('bStop').onclick=stopRun;
+$('bAgain').onclick=()=>{$('cRes').hidden=true;$('cSetup').hidden=false};
+
+// ---------- affichage du résultat ----------
+const n0=v=>v==null?'–':Math.round(v).toLocaleString('fr-FR');
+function showResult(e,full){$('cRun').hidden=true;$('cRes').hidden=false;const o=e.mode==='ortho';
+  $('rOrtho').hidden=!o;$('rQuick').hidden=o;
+  $('rTitle').textContent=(o?'Test couché-debout':'Mesure '+e.pos.toLowerCase())+' · '+e.heure;
+  if(o){if(!e.su||!e.st){$('vTitle').textContent='Test inexploitable';$('vTxt').textContent='Pas assez de battements valides dans une des deux positions. Vérifie la ceinture et refais le test.';$('vBox').style.background='#f5b04122';$('cmpBox').innerHTML='';$('valTbl').innerHTML='';$('interp').innerHTML='';$('kpis').innerHTML='';$('tips').hidden=true}
+    else{const ref=reference(e.id),v=classify(e,ref);$('vTitle').textContent=v.title;$('vTxt').textContent=v.txt;
+      $('vBox').style.background=v.col+'22';$('vTitle').style.color=v.col;$('interp').innerHTML=interpret(e,ref,v);$('kpis').innerHTML=kpis(e,ref);$('tips').innerHTML=tipsHTML(v);$('tips').hidden=false;
+      $('cmpBox').innerHTML=ref.n>=3?['su','st'].map(p=>`<h3 style="margin-top:10px">${p==='su'?'Couché':'Debout'}</h3><div class="cmp">`+KEYS.filter(k=>k[0]===p).map(([,k,lab])=>{
+        const ratio=e[p][k]/ref[p][k],pc=(ratio-1)*100,f=flag(k,ratio),lim=k==='hr'?25:150,w=Math.min(50,Math.abs(pc)/lim*50);
+        const z=k==='hr'?[7/lim*50,7/lim*50]:[40/lim*50,70/lim*50];
+        const col=f?(f<0?'#ff7a59':'#f5b041'):(p==='su'?'#6ea8ff':'#ff5d5d');
+        return`<span class="nm">${lab}</span><div class="bar"><div class="zone" style="left:${50-z[0]}%;width:${z[0]+z[1]}%"></div><i style="background:${col};${pc<0?`right:50%`:`left:50%`};width:${w}%"></i></div><span class="pc" style="color:${f?col:'inherit'}">${pc>0?'+':''}${Math.round(pc)} %</span>`}).join('')+'</div>').join('')
+        +'<p class="sub" style="margin-top:8px;font-size:13px">Zone verte : variation normale. Référence sur '+ref.n+' tests.</p>':'';
+      const rows=[['FC (bpm)','hr'],['RMSSD (ms)','rmssd'],['LF (ms²)','lf'],['HF (ms²)','hf'],['LF+HF (ms²)','tp'],['LF/HF','lfhf'],['HF (n.u.)','hfnu'],['Respiration (/min)','fresp'],['Artefacts (%)','art']];
+      $('valTbl').innerHTML='<tr><th></th><th>Couché</th><th>Debout</th></tr>'+rows.map(([l,k])=>`<tr><td>${l}</td><td>${k==='lfhf'||k==='art'||k==='fresp'?(e.su[k]??'–').toString().replace('.',','):n0(e.su[k])}</td><td>${k==='lfhf'||k==='art'||k==='fresp'?(e.st[k]??'–').toString().replace('.',','):n0(e.st[k])}</td></tr>`).join('');
+      const slow=[e.su.fresp,e.st.fresp].some(f=>f&&f<9);$('respNote').hidden=!slow;
+      $('respNote').textContent='Respiration lente détectée (moins de 9 cycles/min) : le HF est probablement sous-estimé et le LF gonflé.';
+      requestAnimationFrame(()=>drawPSD($('psd'),[{psd:full.su&&full.su.psd,col:'#6ea8ff'},{psd:full.st&&full.st.psd,col:'#ff5d5d'}]))}
+    requestAnimationFrame(()=>drawTacho($('tacho2'),[{...data.su,col:'#6ea8ff'},{...data.st,col:'#ff5d5d'}]))}
+  else{const m=e.r;$('rRmssd').textContent=m?Math.round(m.rmssd):'--';
+    $('rLn').textContent=m?String(m.ln).replace('.',','):'--';$('rHr').textContent=m?Math.round(m.hr):'--';$('rSdnn').textContent=m?Math.round(m.sdnn):'--';
+    $('rLf').textContent=m?n0(m.lf):'--';$('rHf').textContent=m?n0(m.hf):'--';$('rArt').textContent=m?String(m.art).replace('.',','):'--';
+    const q=!m?['Pas assez de données','#f5b041']:m.art<2?['Qualité excellente','#4ad19a']:m.art<5?['Qualité bonne','#4ad19a']:['À refaire','#f5b041'];
+    const b=$('rQual');b.textContent=q[0];b.style.background=q[1]+'22';b.style.color=q[1];
+    requestAnimationFrame(()=>drawTacho($('tacho2'),[{...data.mes,col:'#ff5d5d'}]))}
+  paintFeel()}
+function paintFeel(){$('sFeel').querySelectorAll('button').forEach(b=>b.classList.toggle('on',current&&b.dataset.v===current.ressenti))}
+$('sFeel').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||!current)return;setFeel(current.id,b.dataset.v);current.ressenti=b.dataset.v;paintFeel();if(current.mode==='ortho'&&current.su&&current.st){const ref=reference(current.id);$('interp').innerHTML=interpret(current,ref,classify(current,ref))}});
+function setFeel(id,v){const h=store.get('hrv-hist',[]),e=h.find(x=>x.id===id);if(e){e.ressenti=v;store.set('hrv-hist',h);renderHist()}}
+
+// ---------- historique ----------
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const FEEL={forme:'En forme',fatigue:'Fatigué','?':'?'},VER={ok:'Norme',atyp:'Atypique',build:'Réf. en cours'};
+function renderHist(){const h=store.get('hrv-hist',[]),ref=reference(-1);requestAnimationFrame(drawTrend);
+  $('refInfo').textContent=ref.n>=3?`Référence : ${ref.n} tests « en forme » (FC couché ${Math.round(ref.su.hr)} bpm, HF couché ${n0(ref.su.hf)} ms²).`:`Référence : ${ref.n}/3 tests « en forme » pour l'instant.`;
+  if(!h.length){$('hist').innerHTML='<p class="empty">Aucune mesure pour l\'instant.</p>';return}
+  $('hist').innerHTML='<table class="hist"><thead><tr><th>Date</th><th>FC</th><th>HF / RMSSD</th><th>Bilan</th><th>Ressenti</th><th></th></tr></thead><tbody>'+
+    h.map((r,i)=>{const o=r.mode==='ortho',m=o?r.su:r.r;
+      return`<tr><td>${esc(r.date.slice(8)+'/'+r.date.slice(5,7))}${r.demo?' <span style="color:var(--mute)">démo</span>':''}</td><td>${m?Math.round(m.hr):'–'}</td><td>${m?(o?n0(m.hf)+' ms²':Math.round(m.rmssd)+' ms'):'–'}</td><td>${o?`<span class="pill" style="--pc:${r.verdict==='ok'?'#4ad19a':/^Type/.test(r.verdict||'')?'#ff7a59':r.verdict==='atyp'?'#f5b041':'#8b96a3'}">${esc(VER[r.verdict]||r.verdict||'–')}</span>`:esc(r.pos||'')}</td><td><button class="${r.ressenti?'f':''}" data-feel="${i}">${esc(FEEL[r.ressenti]||'Noter')}</button></td><td><button data-del="${i}" aria-label="Supprimer">✕</button></td></tr>`}).join('')+'</tbody></table>'}
+$('hist').addEventListener('click',ev=>{const h=store.get('hrv-hist',[]),d=ev.target.closest('[data-del]'),f=ev.target.closest('[data-feel]');
+  if(d){h.splice(+d.dataset.del,1);store.set('hrv-hist',h);renderHist()}
+  if(f){const e=h[+f.dataset.feel],cyc=['forme','fatigue','?'];e.ressenti=cyc[(cyc.indexOf(e.ressenti)+1)%3];store.set('hrv-hist',h);renderHist();
+    if(current&&current.id===e.id){current.ressenti=e.ressenti;paintFeel()}}});
+$('bCsv').onclick=()=>{const h=store.get('hrv-hist',[]);if(!h.length)return;const P=['hr','rmssd','ln','sdnn','lf','hf','tp','lfhf','hfnu','fresp','art'];
+  const head=['date','heure','mode','demo','ressenti','bilan',...P.map(k=>'couche_'+k),...P.map(k=>'debout_'+k),...P.map(k=>'rapide_'+k)];
+  const val=v=>v==null?'':String(v).replace('.',',');
+  const csv=[head.join(';'),...h.map(r=>[r.date,r.heure,r.mode,r.demo,r.ressenti||'',r.verdict||'',...P.map(k=>val(r.su&&r.su[k])),...P.map(k=>val(r.st&&r.st[k])),...P.map(k=>val(r.r&&r.r[k]))].join(';'))].join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download='hrv.csv';a.click()};
+if(location.hash==='#reveil'){$('wakeBox').hidden=false}
+renderHist();
+addEventListener('resize',()=>{if(!$('cRes').hidden&&current)showResult(current,lastFull)});
+window.HRV={analyse,clean,classify,reference,simRR};
+}
+</script>
+</body>
+</html>
