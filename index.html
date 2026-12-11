@@ -157,6 +157,16 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradi
     <textarea id="imp" placeholder="2026-12-07;62;41;7.5" aria-label="Mesures à importer"></textarea>
     <div class="row" style="margin-top:8px"><button class="btn" id="impGo">Importer</button><span class="mute" id="impMsg"></span></div></div>
   <div class="card"><h2>Réglages</h2><label for="needIn">Besoin de sommeil (heures)</label><input type="number" id="needIn" step="0.25" min="5" max="11" style="max-width:140px"></div>
+  <div class="card" id="syncCard"><h2>Synchronisation automatique</h2>
+    <p class="mute" style="margin-bottom:8px">Tes données (tests HRV, RR bruts, check-ins, séances) sont copiées automatiquement dans un espace privé, protégé par un code que toi seul connais. Le même code sur ton iPhone et ton ordinateur affiche les mêmes données.</p>
+    <div id="syncOff"><div class="row"><button class="btn" id="syncNew">Créer mon code</button></div>
+      <label for="syncIn" style="margin-top:10px">Ou entrer le code d'un autre appareil</label>
+      <input type="text" id="syncIn" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" style="width:100%">
+      <div class="row" style="margin-top:8px"><button class="btn ghost" id="syncLink">Lier cet appareil</button></div></div>
+    <div id="syncOn" hidden><label>Ton code de synchronisation</label><div id="syncCode" style="word-break:break-all;font-weight:600;letter-spacing:.04em;margin:4px 0 8px;user-select:all"></div>
+      <p class="mute" style="margin-bottom:8px">Garde-le dans ton gestionnaire de mots de passe : il ouvre l'accès à tes données et ne peut pas être retrouvé s'il est perdu.</p>
+      <div class="row"><button class="btn ghost" id="syncNow">Synchroniser maintenant</button><button class="btn ghost" id="syncCopy">Copier le code</button><button class="btn ghost" id="syncOffBtn">Délier cet appareil</button></div></div>
+    <p class="mute" id="syncMsg" style="margin-top:8px"></p></div>
   <div class="card"><h2>Sauvegarde</h2><p class="mute" style="margin-bottom:8px">Les données sont dans ce navigateur. Chaque début de mois, l'appli te propose d'enregistrer les tests HRV du mois précédent dans l'appli Fichiers (<a href="mesure.html#export">le faire maintenant</a>). Pour les séances et check-ins, copie cette sauvegarde de temps en temps.</p>
     <textarea id="bak" aria-label="Sauvegarde JSON"></textarea>
     <div class="row" style="margin-top:8px"><button class="btn ghost" id="bakCopy">Copier</button><button class="btn ghost" id="bakRest">Restaurer depuis le texte</button><span class="mute" id="bakMsg"></span></div></div>
@@ -164,6 +174,7 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradi
 </section>
 
 </main>
+<script src="sync.js"></script>
 <script>
 // Séances importées de Strava (5 oct. au 29 nov. 2026). RPE estimé d'après le nom et la description, à corriger dans l'onglet Séances.
 // [date, sport, minutes, km, D+, RPE estimé, libellé]
@@ -410,7 +421,7 @@ function loadLocal(){
   try{const j=localStorage.getItem(KEY);if(j){const o=JSON.parse(j);if(o&&o.days&&o.sessions)S=Object.assign(fresh(),o)}}catch(e){}
   mergeSeed();
 }
-function persistLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function persistLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}window.RSync&&RSync.touch()}
 function save(){S.updated=Date.now();persistLocal()}
 function setSync(){}
 // Tests de la page Mesure (même navigateur, même origine) : un test par jour, le plus récent, hors démo
@@ -650,6 +661,15 @@ function init(){
     try{h=JSON.parse(localStorage.getItem('hrv-hist')||'[]')}catch(e){}try{d=JSON.parse(localStorage.getItem('hrv-exported')||'[]')}catch(e){}
     const cur=TODAY.slice(0,7),p=[...new Set(h.filter(x=>!x.demo&&x.date).map(x=>x.date.slice(0,7)))].filter(m=>m<cur&&!d.includes(m)).sort();
     if(p.length){$('expBan').hidden=false;$('expBanT').textContent='Les données HRV de '+p.map(m=>MO[+m.slice(5)-1]+' '+m.slice(0,4)).join(', ')+' ne sont pas encore enregistrées dans un fichier sur ton téléphone.'}})();
+  (()=>{const on=()=>RSync.linked(),paint=()=>{$('syncOff').hidden=on();$('syncOn').hidden=!on();if(on())$('syncCode').textContent=RSync.code()};
+    const reload=()=>{loadLocal();syncHrv();draft=Object.assign({},S.days[cur]||{});buildCheckin();render();paint()};
+    RSync.init({onMerged:reload,onStatus:t=>{$('syncMsg').textContent=t}});paint();
+    $('syncNew').addEventListener('click',async()=>{$('syncMsg').textContent='Création…';await RSync.generate();paint()});
+    $('syncLink').addEventListener('click',async()=>{try{await RSync.link($('syncIn').value);$('syncIn').value='';reload()}catch(e){$('syncMsg').textContent='Code invalide : il fait 32 caractères.'}});
+    $('syncNow').addEventListener('click',()=>RSync.now());
+    $('syncCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(RSync.code());$('syncMsg').textContent='Code copié.'}catch(e){$('syncMsg').textContent='Sélectionne le code et copie-le à la main.'}});
+    $('syncOffBtn').addEventListener('click',()=>{RSync.unlink();paint();$('syncMsg').textContent='Appareil délié. Les données restent ici.'});
+  })();
   render();
 }
 init();
